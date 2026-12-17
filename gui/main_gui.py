@@ -11,6 +11,9 @@ from tkinter import messagebox, scrolledtext, Menu
 from tkinterweb import HtmlFrame
 from markdown import markdown
 import os
+from pathlib import Path
+import queue
+import threading
 
 
 # Class: GUI
@@ -31,6 +34,7 @@ class GUI:
         self.extractor = extractor
         self.db_manager = db_manager
         self.root.title("Anchor Tag Extractor")
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.create_widgets()
 
     # Function: create_widgets
@@ -79,9 +83,10 @@ class GUI:
         button_frame = tk.Frame(self.root)
         button_frame.grid(row=3, column=0, columnspan=2, pady=5)
 
-        tk.Button(button_frame, text="Process URL", command=self.process_url).pack(side=tk.LEFT, padx=10)
+        self.process_button = tk.Button(button_frame, text="Process URL", command=self.process_url)
+        self.process_button.pack(side=tk.LEFT, padx=10)
         tk.Button(button_frame, text="Clear Output", command=self.clear_output).pack(side=tk.LEFT, padx=10)
-        tk.Button(button_frame, text="Exit", command=self.root.quit).pack(side=tk.LEFT, padx=10)
+        tk.Button(button_frame, text="Exit", command=self.close).pack(side=tk.LEFT, padx=10)
 
         # Status bar
         self.status_label = tk.Label(self.root, text="Ready", bd=1, relief=tk.SUNKEN, anchor=tk.W)
@@ -98,33 +103,47 @@ class GUI:
             return
 
         self.status_label.config(text="Fetching document...")
-        lines = self.extractor.fetch_root_document(url)
-        if not lines:
-            self.status_label.config(text="Failed to fetch document.")
-            return
+        self.process_button.config(state=tk.DISABLED)
+        results = queue.Queue()
 
-        self.status_label.config(text="Extracting anchor tags...")
-        anchor_lines = self.extractor.extract_anchor_lines(lines)
-        if not anchor_lines:
-            self.status_label.config(text="No anchor tags found.")
-            messagebox.showinfo("No Data", "No anchor tags found in the document.")
-            return
+        def fetch():
+            try:
+                lines = self.extractor.fetch_root_document(url)
+                results.put((self.extractor.extract_anchor_lines(lines), None))
+            except Exception as error:
+                results.put((None, error))
 
+        # Worker performs network/HTML work only; widgets and SQLite stay on Tk's thread.
+        threading.Thread(target=fetch, daemon=True).start()
+        self.root.after(50, lambda: self.finish_fetch(results))
+
+    def finish_fetch(self, results):
+        try:
+            tags, error = results.get_nowait()
+        except queue.Empty:
+            self.root.after(50, lambda: self.finish_fetch(results))
+            return
+        self.process_button.config(state=tk.NORMAL)
         self.output_text.delete(1.0, tk.END)
-        self.output_text.insert(tk.END, "Anchor Tags to be Added to the Database:\n\n")
-        for line in anchor_lines:
-            self.output_text.insert(tk.END, line.strip() + "\n\n")  # Add blank line between tags
+        if error:
+            self.status_label.config(text="Fetch failed; no data stored.")
+            messagebox.showerror("Fetch Error", str(error))
+            return
+        if not tags:
+            self.status_label.config(text="No anchor tags found.")
+            return
+        try:
+            self.db_manager.insert_lines(tags)
+        except Exception as error:
+            self.status_label.config(text="Database write failed.")
+            messagebox.showerror("Storage Error", str(error))
+            return
+        self.output_text.insert(tk.END, "Opening anchor tags:\n\n" + "\n\n".join(tags))
+        self.status_label.config(text=f"Stored {len(tags)} tags in {self.db_manager.db_name}.")
 
-        self.db_manager.initialize_database()
-        for line in anchor_lines:
-            self.db_manager.insert_into_database(line)
-
-        # Inform the user about permanent storage
-        self.output_text.insert(
-            tk.END, f"\n\nA permanent copy of these anchor tags is stored in 'hyperlinks_storage.db'.\n"
-        )
-        self.status_label.config(text=f"Inserted {len(anchor_lines)} lines into the database.")
-        messagebox.showinfo("Success", f"Inserted {len(anchor_lines)} lines into the database.")
+    def close(self):
+        self.db_manager.close()
+        self.root.destroy()
 
     # Function: clear_output
     # Purpose: Clears the output text area.
@@ -148,7 +167,7 @@ class GUI:
     # Returns: None
     def show_user_guide(self):
         # Define the path to the user guide
-        manual_path = os.path.join(os.getcwd(), "User Guide.md")
+        manual_path = str(Path(__file__).resolve().parents[1] / "User Guide.md")
 
         if not os.path.exists(manual_path):
             messagebox.showerror("Error", f"User guide not found at:\n{manual_path}")

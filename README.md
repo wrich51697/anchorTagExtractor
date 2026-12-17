@@ -1,90 +1,39 @@
-# Anchor Tag Extractor Project Documentation
+# Anchor Tag Extractor
 
-## README.md
+An academic Python desktop utility by William Richmond, originally created for CYBR-260-45 in December 2024. It fetches a user-selected web document, displays opening `<a>` tags, and stores them with UTC timestamps in SQLite.
 
-### Project Title: Anchor Tag Extractor
+## What the code demonstrates
 
-### Author: William Richmond
+- Separate HTTP/HTML extraction, database, and Tkinter interface modules.
+- HTML parsing that handles mixed-case and multiline opening tags.
+- Background fetching so network waits do not block the Tk event loop.
+- Parameterized SQLite writes, reusable schema initialization, and explicit connection cleanup.
+- Offline tests using mocked HTTP responses and real temporary databases.
 
-### Date: 2024-12-11Class: CYBR-260-45
+## Setup and run
 
-### Assignment: Extract and Store Hyperlink Lines
+Use Python 3.10 or newer with Tk support. Tkinter and SQLite are Python libraries, not pip dependencies. Some Linux distributions install Tk separately.
 
-## Description:
-
-The Anchor Tag Extractor is a Python-based tool that retrieves web documents, identifies anchor tags (`<a>`), and stores 
-the extracted lines in an SQLite database. The program features a user-friendly graphical user interface (GUI) to 
-facilitate easy input and visualization of results.
-
-## Features:
-
-1. Fetches HTML documents from user-specified URLs.
-
-2. Extracts lines containing anchor tags.
-
-3. Displays extracted lines in a scrollable GUI window.
-
-4. Stores extracted lines with timestamps in an SQLite database.
-___
-
-## Prerequisites:
-
-1. Python 3.8 or higher.
-
-2. Required Python libraries:
-
-    - `requests`
-
-    - `tkinter`
-
-    - `sqlite3`
-
-To install the required libraries, run:
-
-```bash
-   pip install requests
+```sh
+git clone https://github.com/wrich51697/anchorTagExtractor.git
+cd anchorTagExtractor
+python -m venv .venv
 ```
-___
 
-## Directory Structure:
-```text
-anchorTagExtractor/
-├── extractor/
-│   ├── __init__.py
-│   ├── anchor_extractor.py  # Handles extraction logic.
-│   ├── database_manager.py  # Manages SQLite database operations.
-├── gui/
-│   ├── __init__.py
-│   ├── main_gui.py          # Provides the graphical user interface.
-├── main.py                  # Entry point of the program.
-└── README.md                # Project documentation.
-```
-___
+Activate with `.venv\Scripts\activate` on Windows or `source .venv/bin/activate` on macOS/Linux, then:
 
-## How to Run:
-
-1. Clone or download the project to your local machine.
-
-2. Navigate to the project directory in your terminal.
-
-3. Run the following command:
-
-```bash
+```sh
+python -m pip install -r requirements.txt
 python main.py
+python -m unittest discover -s tests -v
 ```
 
-4. Enter the URL in the provided field and click Process URL.
+Enter an HTTP or HTTPS URL and select **Process URL**. The app displays opening anchor tags (not full enclosing HTML lines or resolved link destinations). Results are stored in `hyperlinks_storage.db` in the working directory. Repeating a fetch appends records; it does not deduplicate them.
 
-5. View extracted anchor tags in the output window.
+## Limits
 
-6. Stored data can be found in the SQLite database file hyperlinks_storage.db.
-___
+This is a single-document coursework utility, not a crawler or browser. It does not execute JavaScript, follow page links, authenticate to websites, or extract JavaScript-generated anchors. Fetches use connect/read timeouts; the application does not impose an overall download-size limit. Use trusted URLs and respect site access rules. Automated tests cover the backend; interactive GUI behavior still needs manual checking.
 
-## Future Enhancements:
+See [User Guide.md](User%20Guide.md). Original coursework dates remain in the source headers; subsequent maintenance improves reproducibility and error handling.
 
-- Add support for advanced filtering of anchor tags.
-
-- Enhance database querying capabilities.
-
-- Include export options for extracted data (e.g., CSV, JSON).
-
+William Richmond — [portfolio](https://www.wbr.it.com/). MIT license; see LICENSE.
