@@ -6,31 +6,40 @@
 # Description: Handles extraction of anchor tags from web documents.
 # Revised on: 2024-12-11
 
+from html.parser import HTMLParser
+from urllib.parse import urlsplit
 import requests
-from tkinter import messagebox
 
-# Class: AnchorExtractor
-# Purpose: Handles fetching documents and extracting anchor tags.
+
+class _AnchorParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'a':
+            self.tags.append(self.get_starttag_text())
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+
 class AnchorExtractor:
+    """Fetch static HTML and extract opening anchor tags without opening a GUI."""
 
-    # Function: fetch_root_document
-    # Purpose: Fetches the root document from the specified URL.
-    # Inputs: url (str) - The URL to fetch.
-    # Returns: list[str] - List of lines from the document.
     @staticmethod
     def fetch_root_document(url):
-        try:
-            response = requests.get(url)
+        parsed = urlsplit(url)
+        if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+            raise ValueError('Enter a complete http:// or https:// URL.')
+        with requests.get(url, timeout=(5, 15)) as response:
             response.raise_for_status()
             return response.text.splitlines()
-        except Exception as e:
-            messagebox.showerror("Error", f"Error fetching the document: {e}")
-            return []
 
-    # Function: extract_anchor_lines
-    # Purpose: Extracts lines containing anchor tags.
-    # Inputs: lines (list[str]) - Lines from the document.
-    # Returns: list[str] - List of lines with anchor tags.
     @staticmethod
     def extract_anchor_lines(lines):
-        return [line for line in lines if '<a ' in line]
+        # Preserve the public method name, but parse HTML instead of matching '<a '.
+        parser = _AnchorParser()
+        parser.feed('\n'.join(lines))
+        parser.close()
+        return parser.tags
